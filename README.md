@@ -38,7 +38,7 @@ A secondary constraint shaped the entire architecture: the target phone runs Gra
 │  calls; Workers AI on the phone) │
 │  Gemma 4 on Workers AI →         │
 │  translation (both directions,   │
-│  5-turn rolling context window)  │
+│  10-line rolling context window) │
 └────────────┬─────────────────────┘
              │ 3. static build + Pi-side persistence
              ▼
@@ -74,7 +74,7 @@ The live pipeline health rail shows backend connectivity, transcription and tran
 - **AudioWorklet replaced MediaRecorder.** The original STT engine (Whisper) rejected WebM outright. Fixed-interval chunking cut Korean's SOV sentences mid-utterance — because the verb comes last, cutting at four seconds loses the entire meaning. AudioWorklet with silence-boundary VAD sends one complete utterance per request.
 - **Transcript lines ordered by capture time, not STT arrival** — prevents out-of-order display when network latency varies between concurrent requests. Each segment is timestamped at speech onset and inserted by capture time, not arrival order.
 - **Gemma 4 keep-warm heartbeat** runs every 45 seconds during live calls to minimise cold-start latency. Gemma cold-starts at 10–40s; warm it runs at ~0.5s.
-- **Rolling context window (5 turns)** — stateless translators guess wrong on homophones and idioms without conversational context. Context lines are labelled by side (you / them), and the prompt resolves Korean's dropped subjects from the speaker's previous line. Fixes are kept general-purpose — never tuned to one speaker.
+- **Rolling context window (previous 10 lines)** — stateless translators guess wrong on homophones and idioms without conversational context. Context lines are labelled by side (you / them), and the prompt resolves Korean's dropped subjects from the speaker's previous line. Fixes are kept general-purpose — never tuned to one speaker.
 - **Gemma 4 over Llama — benchmark-driven, not assumed.** Llama introduced subject-pronoun errors on Korean under concurrent load: a sentence meaning "I feel the cold" was translated as "You feel the cold." Gemma 4 handled 8 parallel requests at 750ms with zero failures in a proper concurrent benchmark. The initial Gemma → Llama → Gemma reversion arc: Gemma queued catastrophically in July 2026 (6–78s under 8 concurrent requests) and was temporarily replaced by Llama on the live path. An August re-benchmark found the issue did not reproduce; Llama's Korean accuracy problems were the deciding factor to revert. Lesson: benchmark concurrency, not just sequential warm calls.
 - **Client-side idiom dictionary** — detects known idioms and proverbs and flags their actual meaning regardless of which STT model produced the text, even when the translation is technically correct but culturally wrong. Matches on pattern, not perfect text, so it catches STT errors on known phrases.
 - **Deterministic Korean numeral parser** — dates, times, and money amounts are computed by code, not the model. Gemma 4 produced consistent numeral errors (wrong month, wrong denomination) that a parser eliminates entirely. STT writes numbers as digits or words depending on context; the parser handles both. A prompt nudge to fix this was tested and failed — it is a model capability limit, not a wording problem. The rule: the LLM does language; code does the math.
