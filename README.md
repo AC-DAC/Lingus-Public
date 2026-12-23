@@ -240,7 +240,8 @@ Every Korean voice line in Lingus — about 350 phrase and Story lines, plus slo
 - Local STT helper accepts requests only from the app's origin and localhost (CORS + Private Network Access)
 - nginx rate limiting on the persistence API
 - Cloudflare Tunnel — no open inbound ports on the Pi or router
-- The app sits behind the Access gate; the public guest page is `noindex` and needs a live room's code
+- The app and the Worker it calls sit behind the Access gate, and the Worker checks the login's signature itself. It first trusted the `Origin` header, which any script can send
+- Only the guest page is public: it is `noindex` and needs a live room's code
 
 ---
 
