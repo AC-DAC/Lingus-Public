@@ -2,7 +2,7 @@
 
 # Lingus — Talk now, learn as you go. (Public)
 
-Self-hosted Korean ↔ English language tool built for live calls (voice/video) with Korean-speaking family and for structured study between calls. Three tabs: **Listen** (real-time KO→EN transcription), **Speak** (EN→KO composition), and **Study** (staged curriculum, read-along stories and spoken practice graded on whether you were understood).
+Self-hosted Korean ↔ English language tool built for live calls (voice/video) with Korean-speaking family and for structured study between calls. Three tabs: **Listen** (real-time KO→EN transcription), **Speak** (a face-to-face EN ⇄ KO conversation, on one phone or two), and **Study** (staged curriculum, read-along stories and spoken practice graded on whether you were understood).
 
 Production deployment: `lingus.alexchuc.au`
 
@@ -51,7 +51,7 @@ A secondary constraint shaped the entire architecture: the target phone runs Gra
 └──────────────────────────────────┘
 ```
 
-**Architecture non-negotiables:** desktop browser for live calls; phone for study. Live-call speech is transcribed on the Mac by a local whisper.cpp helper, so call audio never leaves the machine. Phone study features send recordings through a Cloudflare Worker to Whisper on Workers AI. The Pi serves the static React build, the Study/Speak persistence store and the pre-generated Korean audio — it never touches live call traffic.
+**Architecture non-negotiables:** desktop browser for live calls; phone for study and in-person conversation. Live-call speech is transcribed on the Mac by a local whisper.cpp helper, so call audio never leaves the machine. Phone features send recordings through a Cloudflare Worker to Whisper on Workers AI. The Pi serves the static React build, the Study/Speak persistence store and the pre-generated Korean audio — it never touches live call traffic.
 
 **No paid speech service.** Speech-to-text is Whisper (local or Workers AI), translation is Gemma 4 on Workers AI, and every Korean voice line is pre-rendered by [EchoVoice](#voices--echovoice), a local TTS engine on the Mac. The Worker holds no API keys.
 
@@ -59,7 +59,7 @@ A secondary constraint shaped the entire architecture: the target phone runs Gra
 
 ## Listen — KO → EN
 
-Real-time Korean speech to English transcription during a live call (voice/video). Audio is captured digitally via BlackHole (no mic re-recording) and segmented by silence boundaries via AudioWorklet VAD — utterances are not cut mid-sentence regardless of pause length. Each segment goes to a local Whisper helper on the Mac (whisper.cpp large-v3-turbo + Silero VAD), then to Gemma 4 with a 5-turn rolling context window for coherent pronoun resolution across turns.
+Real-time Korean speech to English transcription during a live call (voice/video). Audio is captured digitally via BlackHole (no mic re-recording) and segmented by silence boundaries via AudioWorklet VAD — utterances are not cut mid-sentence regardless of pause length. Each segment goes to a local Whisper helper on the Mac (whisper.cpp large-v3-turbo + Silero VAD), then to Gemma 4 with the previous 10 lines as context, for coherent pronoun resolution across turns.
 
 The live pipeline health rail shows backend connectivity, transcription and translation latency, and confidence score per utterance in real time.
 
@@ -86,17 +86,30 @@ The live pipeline health rail shows backend connectivity, transcription and tran
 
 ## Speak — EN ⇄ KO
 
-Bidirectional composition panel for practising Korean in a live or in-person conversation. Left column: type English, Gemma 4 translates to Korean with formal/casual tone toggle (반말/존댓말), with per-entry sentence breakdown. Right column: the other speaker's Korean side, transcribed and translated to English in real time.
+A face-to-face conversation, away from the Mac. Rebuilt in December 2026: one list in the order things were said, with a hold-to-talk button per language, replacing two side-by-side columns.
+
+- **One phone or two.** On one phone, both people share it. "Two phones" shows a QR code; the other person's phone opens a guest page in Korean, and each phone keeps its owner's button.
+- **The guest page is public, so it is built to be harmless.** Opening a path through the owner-only Access login was rejected. The page is a separate build that fails if private code gets in, and it can reach only its own conversation, with a live room's code. A Cloudflare Durable Object relays the text lines and is deleted when the conversation ends, or after 12 hours.
+- **The mic stays open while the screen is, and a take starts half a second before the press.** People talk as they press, and the lost first syllables were a main cause of errors in the first real test. Nothing is sent without a press.
+- **Listen in** follows Korean around the phone hands-free, about a sentence at a time, cut at pauses above the room's own noise.
+- **Stalled requests are overtaken.** If speech or translation takes too long, a second request starts and the first answer wins.
+- **Natural Korean, not word-by-word.** The prompt asks for what a Korean speaker would say, with a formal/casual toggle (존댓말/반말).
 
 Conversation history is persisted server-side on the Pi. Browser localStorage was evicted by Brave's aggressive memory management under load — server-side persistence was the correct fix.
 
-![Speak tab — bidirectional EN/KO composition](assets/screenshots/speak-1.png)
+### Translate in other Mac apps
+
+The same translation works on highlighted text elsewhere on the Mac: English is replaced with casual or polite Korean, and Korean opens in a small English popup. macOS Quick Actions cover most apps; KakaoTalk and WhatsApp each needed a small Swift helper.
+
+- **A failed translation puts the original text back**, so a message being typed is never lost.
+- **Least privilege:** the KakaoTalk helper is allowed to control KakaoTalk only, and the WhatsApp one reads the clipboard on a key press instead of getting that access at all.
+- **A browser extension was rejected:** it would only work in the browser.
 
 ---
 
 ## Study — structured curriculum from real call data
 
-A structured Korean curriculum across staged lessons, each introducing new grammar or vocabulary before gating the next. Study data is persisted server-side on the Pi via a small Python stdlib service (`studystore`) for cross-device access — a design decision forced by the same localStorage eviction issue discovered in Speak. Real conversation phrases can also be imported from KakaoTalk chat exports into the phrasebook.
+A structured Korean curriculum across staged lessons, each introducing new grammar or vocabulary before gating the next. Study data is persisted server-side on the Pi via a small Python stdlib service (`studystore`) for cross-device access — a design decision forced by the same localStorage eviction issue discovered in Speak.
 
 ### Your Path
 
@@ -111,7 +124,8 @@ Staged curriculum, each stage gating on completion before the next opens:
 | 4 | Baby Care Vocabulary |
 | 5 | Baby Care Vocabulary 2 |
 | 6 | Baby Care Vocabulary 3 — can/can't, need to |
-| 7 | More to come ... |
+| 7 | Wants and Plans |
+| 8 | More to come ... |
 
 Curriculum content for 반말/존댓말 (casual/formal speech registers) verified by a native speaker.
 
@@ -170,7 +184,7 @@ Say it and Story are graded on whether a listener would understand you, not on s
 
 Full write-up of the voice engine, its judge and the blind tests behind each voice: **[EchoVoice-Public](https://github.com/AC-DAC/EchoVoice-Public)**.
 
-Every Korean voice line in Lingus — 268 phrase and Story lines, plus slow copies — is pre-rendered by **EchoVoice**, a local voice engine on the Mac (Qwen3-TTS on MLX), and served as static files from the Pi.
+Every Korean voice line in Lingus — about 350 phrase and Story lines, plus slow copies — is pre-rendered by **EchoVoice**, a local voice engine on the Mac (Qwen3-TTS on MLX), and served as static files from the Pi.
 
 - **Why replace Azure's voices:** they sounded unnatural. In a blind listening set with Azure's voice hidden among the candidates, it was rejected on all 10 lines.
 - **Fine-tuned on approvals by ear.** Stock Qwen3-TTS voices landed at 40–50% acceptable takes regardless of settings — the model invents rhythm and emphasis per take, and automatic signals (Whisper confidence, pace, transcript match) couldn't predict what the ear rejected (AUC 0.50–0.60). The voice was fine-tuned on approved takes instead. The chosen voice scored 39/40 in a blind sample.
@@ -189,11 +203,13 @@ Every Korean voice line in Lingus — 268 phrase and Story lines, plus slow copi
 | Study/Speak persistence | `studystore` — Python stdlib service on the Pi, persists study progress and speak history as JSON over a local HTTP API |
 | Live-call STT | `localstt` — stdlib Python helper on the Mac (LaunchAgent), running whisper.cpp large-v3-turbo + Silero VAD. Loads whisper-server on Start, unloads on Stop or after 10 idle minutes |
 | Phone STT and translation | Cloudflare Worker → Workers AI (Whisper, Gemma 4) |
+| Two-phone conversations | Cloudflare Durable Object, one per conversation; the Worker serves the guest page |
+| Translation in other Mac apps | macOS Quick Actions plus two Swift helpers (LaunchAgents) |
 | External access | Cloudflare Tunnel — no inbound ports; ISP blocks inbound 80 and 443 on the residential plan |
 | TLS | Let's Encrypt via Certbot DNS-01 challenge (Cloudflare plugin) |
 | Access control | Cloudflare Access — email-allowlisted PIN gate on the subdomain |
-| Secrets | None in the browser or the Worker — Workers AI is reached through the Worker's binding |
-| nginx rate limiting | Backstop on `/transcribe` and `/translate` endpoints |
+| Secrets | No API keys in the browser or the Worker — Workers AI is reached through the Worker's binding |
+| nginx rate limiting | Backstop on the persistence API (`/api/`) |
 | nginx caching | `index.html` served `no-cache` (SPA entry, always revalidated on deploy); `/assets/` served `immutable` with a 1-year TTL (content-hashed) |
 | App icon | Speech bubble with two-way arrows. Transparent SVG favicon for browser tabs; dark-tile PNGs (180/192/512) for iOS and Android home screens via a web app manifest, requested with credentials so the Cloudflare Access gate doesn't block it. PNGs rendered from the SVG with headless Chrome |
 
@@ -222,12 +238,12 @@ Every Korean voice line in Lingus — 268 phrase and Story lines, plus slow copi
 - No API keys in the browser, the static build or the Worker
 - Live-call audio transcribed on the Mac — never sent to a cloud speech service
 - Local STT helper accepts requests only from the app's origin and localhost (CORS + Private Network Access)
-- nginx rate limiting on transcription and translation endpoints
+- nginx rate limiting on the persistence API
 - Cloudflare Tunnel — no open inbound ports on the Pi or router
-- robots.txt + noindex meta — app is not publicly indexed
+- The app sits behind the Access gate; the public guest page is `noindex` and needs a live room's code
 
 ---
 
 ## Stack
 
-`React` `Cloudflare Workers AI` `Gemma 4` `Whisper` `whisper.cpp` `Qwen3-TTS` `MLX` `Python` `nginx` `Cloudflare Tunnel` `Cloudflare Access` `Let's Encrypt` `systemd` `launchd` `Raspberry Pi`
+`React` `Cloudflare Workers AI` `Durable Objects` `Gemma 4` `Whisper` `whisper.cpp` `Qwen3-TTS` `MLX` `Python` `Swift` `nginx` `Cloudflare Tunnel` `Cloudflare Access` `Let's Encrypt` `systemd` `launchd` `Raspberry Pi`
