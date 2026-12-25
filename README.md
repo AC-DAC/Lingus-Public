@@ -211,7 +211,7 @@ Every Korean voice line in Lingus — about 350 phrase and Story lines, plus slo
 | Secrets | No API keys in the browser or the Worker — Workers AI is reached through the Worker's binding |
 | nginx rate limiting | Backstop on the persistence API (`/api/`) |
 | nginx caching | `index.html` served `no-cache` (SPA entry, always revalidated on deploy); `/assets/` served `immutable` with a 1-year TTL (content-hashed) |
-| App icon | Speech bubble with two-way arrows. Transparent SVG favicon for browser tabs; dark-tile PNGs (180/192/512) for iOS and Android home screens via a web app manifest, requested with credentials so the Cloudflare Access gate doesn't block it. PNGs rendered from the SVG with headless Chrome |
+| App icon | Speech bubble with two-way arrows. Transparent SVG favicon for browser tabs; dark-tile PNGs (180/192/512, plus a maskable 512 for Android) so it installs to the home screen as an app, via a web app manifest requested with credentials so the Cloudflare Access gate doesn't block it. PNGs rendered from the SVG with headless Chrome |
 
 **Rejected alternatives:**
 
@@ -219,7 +219,7 @@ Every Korean voice line in Lingus — about 350 phrase and Story lines, plus slo
 - **HTTP-01 certificate challenge** — the admin subdomain is intentionally internet-unreachable. DNS-01 was the only viable option.
 - **Browser localStorage for Speak and Study** — Brave evicts aggressively under memory pressure. Moved to Pi-side persistence.
 - **Cloudflare KV for persistence** — viable, but the Pi already hosts the app. Keeping storage local keeps the architecture simple and avoids a second external dependency.
-- **Express/Google Translate proxy** — removed in favour of direct Workers AI calls from the browser. Eliminated a maintenance surface with no benefit.
+- **Express/Google Translate proxy** — removed in favour of a Cloudflare Worker calling Workers AI. Eliminated a maintenance surface with no benefit.
 - **Speaker diarization** — prototyped, rejected after real-call validation.
 - **Naver CLOVA** — Naver Cloud Platform does not support account registration from Australia.
 - **SenseVoice (Alibaba)** — self-hosted GPU model, no native streaming, Korean accuracy unproven.
