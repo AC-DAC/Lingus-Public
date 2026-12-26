@@ -2,7 +2,7 @@
 
 # Lingus — Talk now, learn as you go. (Public)
 
-Self-hosted Korean ↔ English language tool built for live calls (voice/video) with Korean-speaking family and for structured study between calls. Three tabs: **Listen** (real-time KO→EN transcription), **Speak** (a face-to-face EN ⇄ KO conversation, on one phone or two), and **Study** (staged curriculum, read-along stories and spoken practice graded on whether you were understood).
+Self-hosted Korean ↔ English language tool built for live calls (voice/video) with Korean-speaking family and for structured study between calls. Three tabs: **Listen** (real-time KO→EN transcription), **Speak** (an EN ⇄ KO conversation: face to face on one phone, or a group with a phone each), and **Study** (staged curriculum, read-along stories and spoken practice graded on whether you were understood).
 
 Production deployment: `lingus.alexchuc.au`
 
@@ -86,12 +86,15 @@ The live pipeline health rail shows backend connectivity, transcription and tran
 
 ## Speak — EN ⇄ KO
 
-A face-to-face conversation, away from the Mac. Rebuilt in December 2026: one list in the order things were said, with a hold-to-talk button per language, replacing two side-by-side columns.
+A conversation away from the Mac, face to face or as a small group messenger. Rebuilt in December 2026: one list in the order things were said, with a hold-to-talk button per language, replacing two side-by-side columns.
 
-- **One phone or two.** On one phone, both people share it. "Two phones" shows a QR code; the other person's phone opens a guest page in Korean, and each phone keeps its owner's button.
-- **The guest page is public, so it is built to be harmless.** Opening a path through the owner-only Access login was rejected. The page is a separate build that fails if private code gets in, and it can reach only its own conversation, with a live room's code. A Cloudflare Durable Object relays the text lines and is deleted when the conversation ends, or after 12 hours.
-- **The mic stays open while the screen is, and a take starts half a second before the press.** People talk as they press, and the lost first syllables were a main cause of errors in the first real test. Nothing is sent without a press.
-- **Listen in** follows Korean around the phone hands-free, about a sentence at a time, cut at pauses above the room's own noise.
+- **One phone, or one each.** On one phone, everyone shares it. "Invite" shows a QR code; each guest's phone opens a page in Korean, asks for a name, and shows only its owner's button. Names appear on the lines and go to the translator, so it knows who said what.
+- **The link is not the key.** A new phone waits until the host lets it in, and until then receives nothing and can't use the translator. A forwarded link, or someone removed who comes back in another browser, stops at the same question.
+- **Works as a messenger.** The guest page installs to the home screen, and finished lines arrive as notifications when the conversation isn't on screen. Web Push is written directly on WebCrypto and tested against the RFC's own example; messages are encrypted to each phone, so the push service can't read them.
+- **The guest page is public, so it is built to be harmless.** Opening a path through the owner-only Access login was rejected. The page is a separate build that fails if private code gets in, and it can reach only its own conversation, with a live room's code. A Cloudflare Durable Object relays the text lines and is deleted when the conversation ends, or 30 days after the last line.
+- **The mic stays open while the screen is, and a take starts half a second before the press.** People talk as they press, and the lost first syllables were a main cause of errors in the first real test. Nothing is sent without a press, and a turn can be cancelled while recording by sliding onto Cancel.
+- **Rumble is removed before quiet speech is turned up.** In a car, gain alone mostly amplifies the road. On 30 Korean clips with simulated rumble 12 dB louder than the speech, character errors went from 49% as recorded to 23% with gain alone and 3% with the rumble filtered out first. Not yet measured in a real car.
+- **Listen in** follows Korean around the phone hands-free, about a sentence at a time, cut at pauses above the room's own noise. During a group conversation it has its own section and stays on that phone.
 - **Stalled requests are overtaken.** If speech or translation takes too long, a second request starts and the first answer wins.
 - **Natural Korean, not word-by-word.** The prompt asks for what a Korean speaker would say, with a formal/casual toggle (존댓말/반말).
 
@@ -203,12 +206,12 @@ Every Korean voice line in Lingus — about 350 phrase and Story lines, plus slo
 | Study/Speak persistence | `studystore` — Python stdlib service on the Pi, persists study progress and speak history as JSON over a local HTTP API |
 | Live-call STT | `localstt` — stdlib Python helper on the Mac (LaunchAgent), running whisper.cpp large-v3-turbo + Silero VAD. Loads whisper-server on Start, unloads on Stop or after 10 idle minutes |
 | Phone STT and translation | Cloudflare Worker → Workers AI (Whisper, Gemma 4) |
-| Two-phone conversations | Cloudflare Durable Object, one per conversation; the Worker serves the guest page |
+| Group conversations | Cloudflare Durable Object, one per conversation; the Worker serves the guest page and sends Web Push notifications |
 | Translation in other Mac apps | macOS Quick Actions plus two Swift helpers (LaunchAgents) |
 | External access | Cloudflare Tunnel — no inbound ports; ISP blocks inbound 80 and 443 on the residential plan |
 | TLS | Let's Encrypt via Certbot DNS-01 challenge (Cloudflare plugin) |
 | Access control | Cloudflare Access — email-allowlisted PIN gate on the subdomain |
-| Secrets | No API keys in the browser or the Worker — Workers AI is reached through the Worker's binding |
+| Secrets | No API keys in the browser or the Worker — Workers AI is reached through the Worker's binding. The key that signs notifications is a Worker secret |
 | nginx rate limiting | Backstop on the persistence API (`/api/`) |
 | nginx caching | `index.html` served `no-cache` (SPA entry, always revalidated on deploy); `/assets/` served `immutable` with a 1-year TTL (content-hashed) |
 | App icon | Speech bubble with two-way arrows. Transparent SVG favicon for browser tabs; dark-tile PNGs (180/192/512, plus a maskable 512 for Android) so it installs to the home screen as an app, via a web app manifest requested with credentials so the Cloudflare Access gate doesn't block it. PNGs rendered from the SVG with headless Chrome |
